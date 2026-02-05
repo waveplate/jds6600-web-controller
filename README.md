@@ -1,7 +1,9 @@
-# JDS6600 Web Controller
+# JDS6600 Web Controller (v0.1.0)
 
-
-**Live Application:** [waveplate.github.io/jds6600-web-controller](https://waveplate.github.io/jds6600-web-controller/)
+> [!NOTE]
+> No need to set this up yourself, you can try it here
+> 
+> [![Launch App](https://img.shields.io/badge/Live_Demo-JDS6600_Web_Controller-blue?style=flat-square)](https://waveplate.github.io/jds6600-web-controller/)
 
 
 A fully web-based and client-side controller for the JDS6600-based signal generators which uses the Web Serial API to communicate with the device directly from the browser.
