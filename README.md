@@ -1,5 +1,9 @@
 # JDS6600 Web Controller
 
+
+**Live Application:** [waveplate.github.io/jds6600-web-controller](https://waveplate.github.io/jds6600-web-controller/)
+
+
 A fully web-based and client-side controller for the JDS6600-based signal generators which uses the Web Serial API to communicate with the device directly from the browser.
 
 This project was developed and tested using a [Koolertron DDS Signal Generator](https://www.koolertron.com/koolertron-dds-signal-generator-counter-2-4in-screen-display-15mhz-high-precision-dual-channel-arbitray-waveform-generator-frequency-meter.html). Serial protocol implementation and register mapping were informed by the [jds6600_python](https://github.com/on1arf/jds6600_python/) project by **on1arf**
