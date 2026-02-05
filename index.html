@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JDS6600 Signal Generator</title>
+    <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #121212;
+            --panel-bg: #1e1e1e;
+            --screen-bg: #000;
+            --text-main: #FFFF00;
+            --text-dim: #999900;
+            --highlight-red: #D00000;
+            --highlight-blue: #0000FF;
+            --highlight-selection: rgba(255, 255, 255, 0.3);
+            --border-color: #444;
+            --ui-font: 'VT323', monospace;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: #ccc;
+            font-family: 'Segoe UI', sans-serif;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+
+        /* --- Header / Connection --- */
+        #top-bar {
+            background: #252526;
+            border-bottom: 1px solid var(--border-color);
+            padding: 10px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        h1 { margin: 0; font-family: var(--ui-font); color: var(--text-main); font-size: 1.5rem; letter-spacing: 2px; }
+
+        .status-badge {
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-family: var(--ui-font);
+            font-size: 1.2rem;
+            background: #333;
+            color: #666;
+            border: 1px solid #444;
+        }
+        .status-badge.connected { color: #0f0; border-color: #0f0; background: rgba(0,255,0,0.1); }
+        .status-badge.disconnected { color: #f00; border-color: #f00; background: rgba(255,0,0,0.1); }
+
+        button.btn-std {
+            background: #333;
+            color: #ddd;
+            border: 1px solid #555;
+            padding: 5px 15px;
+            cursor: pointer;
+            font-family: var(--ui-font);
+            font-size: 1.2rem;
+            transition: all 0.2s;
+        }
+        button.btn-std:hover { background: #444; color: #fff; border-color: #777; }
+        button.btn-primary { background: var(--highlight-blue); color: #fff; border-color: navy; }
+        button.btn-primary:hover { background: #3333ff; }
+        
+        /* --- Rack Layout --- */
+        #main-rack {
+            flex: 1;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+            overflow-y: auto;
+        }
+
+        .channels-row {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 20px;
+            width: 100%;
+        }
+
+        /* --- SignalGen UI Styles (Scoped to .sg-container) --- */
+        .sg-wrapper {
+            /* Wrapper for the injected UI */
+        }
+
+        .sg-container {
+            border: 4px solid #444;
+            border-radius: 6px;
+            background-color: var(--screen-bg);
+            width: 480px;
+            height: 340px;
+            position: relative;
+            box-shadow: 0 0 25px rgba(0, 0, 0, 0.5);
+            font-family: var(--ui-font);
+            display: flex;
+            flex-direction: column;
+            padding: 15px;
+            box-sizing: border-box;
+            cursor: default;
+            color: white;
+            user-select: none;
+        }
+
+        .header-row { display: flex; align-items: center; height: 40px; margin-bottom: 10px; }
+        .channel-label { color: yellow; font-size: 2rem; display: flex; align-items: center; margin-right: 10px; }
+        .channel-dot { color: white; padding-right: 4px; font-size: 1.5rem; }
+        
+        .waveform-selector {
+            background-color: var(--highlight-red);
+            color: var(--text-main);
+            font-size: 2rem;
+            padding: 0px 5px;
+            flex: 1;
+            text-align: center;
+            position: relative;
+            cursor: ew-resize;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 15px;
+        }
+        .waveform-selector:hover { filter: brightness(1.2); }
+        .wave-arrows {
+            font-size: 1rem;
+            opacity: 0;
+            transition: opacity 0.2s;
+            pointer-events: none;
+            position: absolute;
+            width: 100%;
+            left: 0;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 4px;
+            box-sizing: border-box;
+        }
+        .waveform-selector:hover .wave-arrows { opacity: 1; }
+
+        .on-switch {
+            background-color: #000;
+            color: red;
+            text-align: center;
+            font-size: 1.8rem;
+            width: 60px;
+            cursor: pointer;
+            border: 1px solid #333;
+        }
+        .on-switch.active { background-color: var(--highlight-blue); color: limegreen; }
+
+        .big-display-row { display: flex; align-items: baseline; margin-bottom: 0px; color: var(--text-main); }
+        .digit-container { font-size: 3.5rem; line-height: 0.9; letter-spacing: 2px; cursor: text; display: inline-flex; }
+        .digit { position: relative; cursor: ns-resize; padding: 0 1px; }
+        .digit:hover { color: #fff; }
+        .digit.selected { background-color: var(--highlight-selection); color: #fff; }
+        .separator { pointer-events: none; opacity: 0.7; }
+        .unit-label { font-size: 3.5rem; padding-left: 20px; color: yellow; }
+
+        .bottom-section { display: flex; flex: 1; margin-top: 15px; align-items: flex-start; }
+        .sub-params { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; height: 100%; font-size: 1.4rem; color: #ccc; padding-right: 10px; }
+        .param-block { margin-bottom: 5px; white-space: nowrap; }
+        .param-label, .param-symbol { color: yellow; font-size: 2rem; margin-bottom: -5px; }
+        .sub-params .digit-container { font-size: 2.8rem; color: var(--text-main); }
+
+        .sg-container canvas {
+            background: #000;
+            border-left: 2px solid #333;
+            border-bottom: 2px solid #333;
+            image-rendering: pixelated;
+        }
+
+        /* --- Tools Rack --- */
+        #tools-rack {
+            width: 100%;
+            max-width: 1000px;
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            padding: 10px;
+            border-radius: 4px;
+        }
+        
+        .tools-tabs { display: flex; gap: 5px; margin-bottom: 10px; border-bottom: 1px solid #333; padding-bottom: 5px; }
+        .tab-btn {
+            background: #252526; color: #888; border: none; padding: 8px 16px;
+            font-family: var(--ui-font); font-size: 1.2rem; cursor: pointer;
+        }
+        .tab-btn.active { background: #333; color: var(--text-main); border-bottom: 2px solid var(--text-main); }
+
+        .tool-panel { display: none; padding: 10px; }
+        .tool-panel.active { display: block; }
+        
+        .control-group { margin-bottom: 10px; display: inline-block; margin-right: 15px; }
+        .control-group label { display: block; font-size: 0.8rem; color: #888; margin-bottom: 2px; }
+        .control-group select, .control-group input { 
+            background: #000; color: #0f0; border: 1px solid #444; 
+            padding: 5px; font-family: monospace; font-size: 1rem; 
+        }
+
+        /* Arb Editor Canvas */
+        #arb-editor-container {
+            width: 100%; height: 300px; background: #000; 
+            border: 2px solid #333; position: relative;
+        }
+        #waveformCanvas { width: 100%; height: 100%; display: block; }
+
+        #console-log {
+            width: 100%; max-width: 1000px; height: 100px;
+            background: #000; color: #666; font-family: monospace;
+            overflow-y: auto; padding: 5px; border: 1px solid #333; margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="top-bar">
+    <h1>JDS6600 WEB CONTROLLER</h1>
+    <div style="display:flex; gap: 15px; align-items: center;">
+        <span id="polling-indicator">Poll: Stop</span>
+        <div id="status" class="status-badge disconnected">Disconnected</div>
+        <button id="btnConnect" class="btn-std btn-primary">CONNECT</button>
+        <button id="btnStopAll" class="btn-std" style="color:red;">STOP ALL</button>
+    </div>
+</div>
+
+<div id="main-rack">
+    
+    <!-- Channels Row -->
+    <div class="channels-row">
+        <div id="sg-ch1" class="sg-wrapper"></div>
+        <div id="sg-ch2" class="sg-wrapper"></div>
+    </div>
+
+    <!-- Tools Rack -->
+    <div id="tools-rack">
+        <div class="tools-tabs">
+            <button class="tab-btn active" data-tab="tab-arb">ARB EDITOR</button>
+            <button class="tab-btn" data-tab="tab-meas">MEASURE</button>
+            <button class="tab-btn" data-tab="tab-sweep">SWEEP/PULSE</button>
+            <button class="tab-btn" data-tab="tab-sys">SYSTEM</button>
+            <button class="tab-btn" data-tab="tab-debug">DEBUG</button>
+        </div>
+
+        <!-- ARB EDITOR -->
+        <div id="tab-arb" class="tool-panel active">
+            <div style="display:flex; gap: 10px; margin-bottom: 10px; align-items: center; flex-wrap: wrap;">
+                <div class="control-group">
+                    <label>Slot (1-60)</label>
+                    <input type="number" id="arb_id" value="1" min="1" max="60" style="width:50px;">
+                </div>
+                <button id="btnLoadArb" class="btn-std">LOAD FROM DEVICE</button>
+                <button id="btnSendArb" class="btn-std">UPLOAD TO DEVICE</button>
+                <div style="width:1px; background:#444; height: 30px; margin:0 5px;"></div>
+                <button id="btnArbToolSine" class="btn-std">Gen Sine</button>
+                <button id="btnArbToolSquare" class="btn-std">Gen Square</button>
+                <button id="btnClearArb" class="btn-std">Clear</button>
+                <div class="control-group" style="margin-left: 10px;">
+                    <label>Cycles</label>
+                    <input type="number" id="arb_cycles" value="1" style="width:40px;">
+                </div>
+                <div class="control-group">
+                    <label>Duty%</label>
+                    <input type="number" id="arb_duty" value="50" style="width:40px;">
+                </div>
+            </div>
+            
+            <div id="arb-editor-wrapper" style="position: relative; width: 100%; height: 340px; background: #111; border: 2px solid #333;">
+                <!-- Margins for labels -->
+                <canvas id="waveformCanvas" width="2048" height="1024" style="width: 100%; height: 100%; cursor: crosshair;"></canvas>
+                
+                <!-- Info Overlay -->
+                <div style="position: absolute; top: 5px; right: 10px; color: #0f0; font-family: monospace; font-size: 0.9rem; text-align: right; pointer-events: none;">
+                    <div id="arb_cursor_info">X: -- Y: --</div>
+                    <div id="arb_sel_info" style="color: #ff0;">Range: -- to --</div>
+                </div>
+            </div>
+
+            <div style="margin-top:5px; color:#666; font-size:0.8rem; display: flex; align-items: center; gap: 10px;">
+                <span>Left Click: Draw | Right Click: Select | Wheel: Shift Selection | Del: Reset to 0V</span>
+                <div style="flex-grow: 1;"></div>
+                <label>Set Sel To:</label>
+                <input type="number" id="sel_val" value="2048" style="width:60px; background:#000; color:#fff; border:1px solid #333;"> 
+                <button id="btnSetSel" class="btn-std" style="font-size:0.8rem;">SET</button>
+            </div>
+        </div>
+
+        <!-- MEASURE -->
+        <div id="tab-meas" class="tool-panel">
+            <div style="display:flex; gap: 20px;">
+                <div style="flex:1;">
+                    <h3>MEASUREMENT</h3>
+                    <div class="control-group">
+                        <label>Mode</label>
+                        <select id="meas_mode"><option value="0">Frequency</option><option value="1">Period</option></select>
+                    </div>
+                    <div class="control-group">
+                        <label>Gate</label>
+                        <input type="number" id="meas_gate" value="1.0" step="0.1">
+                    </div>
+                    <div class="control-group">
+                        <label>Coupling</label>
+                        <select id="meas_coup"><option value="0">AC</option><option value="1">DC</option></select>
+                    </div>
+                    <button id="btnReadMeas" class="btn-std">READ</button>
+                    
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 15px; font-family: monospace; color: #0f0;">
+                        <div>Freq: <span id="meas_val_freq">--</span></div>
+                        <div>Per.: <span id="meas_val_period">--</span></div>
+                        <div>PW+:  <span id="meas_val_pw1">--</span></div>
+                        <div>PW-:  <span id="meas_val_pw0">--</span></div>
+                        <div>Duty: <span id="meas_val_duty">--</span></div>
+                    </div>
+                </div>
+                <div style="flex:1; border-left:1px solid #444; padding-left:20px;">
+                    <h3>COUNTER</h3>
+                    <div class="control-group">
+                        <label>Coupling</label>
+                        <select id="cnt_coup"><option value="0">AC</option><option value="1">DC</option></select>
+                    </div>
+                    <button id="btnCntStart" class="btn-std">START</button>
+                    <button id="btnCntStop" class="btn-std">STOP</button>
+                    <button id="btnCntReset" class="btn-std">RESET</button>
+                    <div style="margin-top:10px;">
+                        <button id="btnReadCnt" class="btn-std" style="font-size:0.8rem;">READ VALUE</button>
+                        <span id="cnt_val" style="font-size:1.5rem; color:#0f0; margin-left:10px;">0</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SWEEP/PULSE -->
+        <div id="tab-sweep" class="tool-panel">
+            <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px;">
+                <div>
+                    <h3>SWEEP</h3>
+                    <div class="control-group"><label>Chan</label><select id="sweep_ch"><option value="1">CH1</option><option value="2">CH2</option></select></div>
+                    <div class="control-group"><label>Mode</label><select id="sweep_mode"><option value="0">Linear</option><option value="1">Log</option></select></div>
+                    <div class="control-group"><label>Dir</label><select id="sweep_dir"><option value="0">Rise</option><option value="1">Fall</option><option value="2">R&F</option></select></div>
+                    <br>
+                    <div class="control-group"><label>Time(s)</label><input type="number" id="sweep_time" style="width:60px;"></div>
+                    <div class="control-group"><label>Start F</label><input type="number" id="sweep_start_f" style="width:80px;"></div>
+                    <div class="control-group"><label>End F</label><input type="number" id="sweep_end_f" style="width:80px;"></div>
+                    <div style="margin-top:10px;">
+                        <button id="btnSweepStart" class="btn-std btn-primary">GO</button>
+                        <button id="btnSweepStop" class="btn-std" style="color:red;">STOP</button>
+                    </div>
+                </div>
+                <div style="border-left:1px solid #444; padding-left:20px;">
+                    <h3>PULSE</h3>
+                    <div class="control-group"><label>Width(ns)</label><input type="number" id="pulse_width"></div>
+                    <div class="control-group"><label>Period(ns)</label><input type="number" id="pulse_period"></div>
+                    <div class="control-group"><label>Offset(%)</label><input type="number" id="pulse_off"></div>
+                    <div class="control-group"><label>Amp(V)</label><input type="number" id="pulse_amp"></div>
+                    <div style="margin-top:10px;">
+                        <button id="btnPulseStart" class="btn-std btn-primary">GO</button>
+                        <button id="btnPulseStop" class="btn-std" style="color:red;">STOP</button>
+                    </div>
+                </div>
+                <div style="border-left:1px solid #444; padding-left:20px;">
+                    <h3>BURST</h3>
+                    <div class="control-group"><label>Mode</label><select id="burst_mode"><option value="0">Manual</option><option value="1">CH2</option><option value="2">ExtAC</option><option value="3">ExtDC</option></select></div>
+                    <div class="control-group"><label>Count</label><input type="number" id="burst_num"></div>
+                    <div style="margin-top:10px;">
+                        <button id="btnBurstStart" class="btn-std btn-primary">GO</button>
+                        <button id="btnBurstStop" class="btn-std" style="color:red;">STOP</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- SYSTEM -->
+        <div id="tab-sys" class="tool-panel">
+            <div class="control-group"><label>Sound</label><select id="sys_sound"><option value="0">OFF</option><option value="1">ON</option></select></div>
+            <div class="control-group"><label>Lang</label><select id="sys_lang"><option value="0">EN</option><option value="1">CH</option></select></div>
+            <div class="control-group"><label>Brightness</label><input type="range" id="sys_bright" min="0" max="12" step="1" value="12" style="width:100px; vertical-align:middle;"><span id="sys_bright_val" style="margin-left:5px;">12</span></div>
+        </div>
+
+        <!-- DEBUG -->
+        <div id="tab-debug" class="tool-panel">
+            <h3>DIRECT REGISTER ACCESS</h3>
+            <div style="display:flex; gap:10px; align-items:flex-end;">
+                <div class="control-group"><label>Reg ID</label><input type="number" id="dbg_reg" value="0" style="width:60px;"></div>
+                <div class="control-group"><label>Value</label><input type="text" id="dbg_val" placeholder="Read..." style="width:100px;"></div>
+                <button id="btnDbgRead" class="btn-std">READ</button>
+                <button id="btnDbgWrite" class="btn-std btn-primary">WRITE</button>
+            </div>
+        </div>
+
+    </div>
+
+    <div id="console-log">Ready.</div>
+</div>
+
+<script src="ui_logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
